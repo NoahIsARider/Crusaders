@@ -112,6 +112,6 @@ python demos/smart_clinic/run_demo.py --compare-only --seed 7 --output-dir /tmp/
 ```
 
 The four policies use the same simulated roster and seed. The output includes
-a Markdown summary and a JSON report with per-case handover counts, cognitive
+a Markdown summary, a policy-level CSV for analysis, and a JSON report with per-case handover counts, cognitive
 load, and other scores. The seed controls simulation randomness. Elapsed
 wall-clock times vary between runs.

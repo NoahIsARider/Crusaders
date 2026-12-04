@@ -24,6 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -166,7 +167,7 @@ def seci_loop(framework, tasks, rounds: int = 3) -> None:
 # 4. Policy comparison
 # --------------------------------------------------------------------------- #
 
-def comparison(tasks, seed: int = 7) -> None:
+def comparison(tasks, seed: int = 7):
     """Compare the clinic framework against simpler baselines."""
     meta = clinic_cases.default_metaknowledge()
 
@@ -281,6 +282,22 @@ def write_comparison(rows, output_dir: Path, seed: int) -> None:
     (output_dir / "comparison.json").write_text(
         json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+
+    metrics = ("quality", "efficiency", "safety", "fatigue", "cognitive_load",
+               "handover_accuracy", "ai_autonomy", "decision_time")
+    columns = ("seed", "policy", "cases", "handovers", *metrics)
+    with (output_dir / "comparison.csv").open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=columns)
+        writer.writeheader()
+        for name, report in rows:
+            totals = report.aggregated()
+            writer.writerow({
+                "seed": seed,
+                "policy": name,
+                "cases": report.n_runs,
+                "handovers": sum(run.outcome.n_handovers for run in report.runs),
+                **{metric: totals.get(metric) for metric in metrics},
+            })
 
 
 def _build_comparison_markdown(rows) -> str:

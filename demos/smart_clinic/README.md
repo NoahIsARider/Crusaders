@@ -104,3 +104,14 @@ at once.
 - `src/crusaders/scenarios/healthcare_triage.py` - the built-in emergency
   department triage scenario (a different handover philosophy: aggressive
   human safety net, no autonomy).
+
+## Run just the policy comparison
+
+```bash
+python demos/smart_clinic/run_demo.py --compare-only --seed 7 --output-dir /tmp/clinic-comparison
+```
+
+The four policies use the same simulated roster and seed. The output includes
+a Markdown summary and a JSON report with per-case handover counts, cognitive
+load, and other scores. The seed controls simulation randomness. Elapsed
+wall-clock times vary between runs.

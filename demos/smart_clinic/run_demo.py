@@ -21,6 +21,9 @@ Run with:  python run_demo.py
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import argparse
 import json
 import os
 import sys
@@ -224,7 +227,17 @@ def comparison(tasks, seed: int = 7) -> None:
 # --------------------------------------------------------------------------- #
 
 def main() -> int:
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Run the smart clinic simulation")
+    parser.add_argument("--compare-only", action="store_true", help="run only the policy comparison")
+    parser.add_argument("--seed", type=int, default=7, help="shared policy comparison seed")
+    parser.add_argument("--output-dir", type=Path, default=Path(OUTPUT_DIR))
+    args = parser.parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    tasks = clinic_cases.tasks()
+    if args.compare_only:
+        write_comparison(comparison(tasks, seed=args.seed), args.output_dir, args.seed)
+        return 0
 
     print("=" * 74)
     print("Crusaders demo: smart community clinic / family-doctor practice")
@@ -235,8 +248,6 @@ def main() -> int:
     framework = clinic_framework.SmartClinicFramework(
         name="smart-clinic-adaptive", metaknowledge=meta
     )
-    tasks = clinic_cases.tasks()
-
     # --- 1. walkthroughs -----------------------------------------------------
     print("\n[1] Consultation walkthroughs")
     for patient_id in ("p-04", "p-05", "p-11"):
@@ -251,17 +262,25 @@ def main() -> int:
     seci_loop(framework, tasks)
 
     # --- 4. comparison ---------------------------------------------------------
-    rows = comparison(tasks)
+    rows = comparison(tasks, seed=args.seed)
 
     # --- write reports ---------------------------------------------------------
-    report.to_markdown(os.path.join(OUTPUT_DIR, "clinic_report.md"))
-    report.to_json(os.path.join(OUTPUT_DIR, "clinic_report.json"))
-    trace_md = _build_comparison_markdown(rows)
-    with open(os.path.join(OUTPUT_DIR, "comparison.md"), "w", encoding="utf-8") as fh:
-        fh.write(trace_md)
-
-    print("\nReports written to:", OUTPUT_DIR)
+    report.to_markdown(str(args.output_dir / "clinic_report.md"))
+    report.to_json(str(args.output_dir / "clinic_report.json"))
+    write_comparison(rows, args.output_dir, args.seed)
+    print("\nReports written to:", args.output_dir)
     return 0
+
+
+def write_comparison(rows, output_dir: Path, seed: int) -> None:
+    (output_dir / "comparison.md").write_text(_build_comparison_markdown(rows), encoding="utf-8")
+    result = {
+        "seed": seed,
+        "policies": {name: report.to_dict() for name, report in rows},
+    }
+    (output_dir / "comparison.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 def _build_comparison_markdown(rows) -> str:

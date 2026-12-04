@@ -134,18 +134,19 @@ class OpenAIAdapter:
                 "Install it with: pip install 'aicrusaders[llm]'"
             ) from exc
 
+        key = api_key or os.getenv("USER_LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
+        if not key:
+            raise ValueError(
+                "No API key found. Set USER_LLM_API_KEY (and optionally "
+                "USER_LLM_BASE_URL / USER_LLM_MODEL) in your environment."
+            )
         self._client = OpenAI(
-            api_key=api_key or os.getenv("USER_LLM_API_KEY"),
+            api_key=key,
             base_url=base_url or os.getenv("USER_LLM_BASE_URL"),
         )
         self._model = model or os.getenv("USER_LLM_MODEL", "deepseek-chat")
         self.base_latency = base_latency
         self.temperature = temperature
-        if self._client.api_key is None or self._client.api_key == "":
-            raise ValueError(
-                "No API key found. Set USER_LLM_API_KEY (and optionally "
-                "USER_LLM_BASE_URL / USER_LLM_MODEL) in your environment."
-            )
 
     def act(self, step: StepSpec, session: SessionState) -> AgentDecision:
         prompt = (

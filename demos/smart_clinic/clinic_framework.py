@@ -39,7 +39,7 @@ from crusaders.policies import SessionState
 
 # Model competence: the clinic knows its AI's calibration curve. Confidence is
 # high for routine presentations and collapses as ambiguity grows.
-def _predicted_ai_confidence(complexity: float) -> float:
+def predicted_ai_confidence(complexity: float) -> float:
     return max(0.05, 0.95 - complexity * 0.6)
 
 # Below this predicted confidence the AI's answer is too shaky to own the
@@ -166,7 +166,7 @@ class SmartClinicFramework(HMCFramework):
 
         in_boundary = spec.complexity <= boundary
         confident = (
-            _predicted_ai_confidence(spec.complexity) >= CONFIDENCE_FLOOR
+            predicted_ai_confidence(spec.complexity) >= CONFIDENCE_FLOOR
         )
 
         if responsible == "ai":

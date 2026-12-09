@@ -74,7 +74,12 @@ class HMCFramework:
         policies: Optional[list[HandoverPolicy]] = None,
         handover_overhead: Optional[float] = None,
         step_evaluator: Optional[StepEvaluator] = None,
+        *,
+        initial_fatigue: float = 0.0,
     ) -> None:
+        if not 0.0 <= initial_fatigue <= 1.0:
+            raise ValueError("initial_fatigue must be in [0, 1]")
+        self.initial_fatigue = initial_fatigue
         self.name = name
         self.metaknowledge = metaknowledge or OrganizationalMetaknowledge()
         self.policies = policies or []
@@ -149,7 +154,7 @@ class HMCFramework:
         ai = ai or RuleBasedAI()
         expert = expert or SimulatedExpert()
         now = clock or perf_counter
-        session = SessionState()
+        session = SessionState(fatigue=self.initial_fatigue)
         events: list[HandoverEvent] = []
         step_outcomes: list[StepOutcome] = []
 

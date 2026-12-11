@@ -36,6 +36,7 @@ Repository = "https://github.com/NoahIsARider/Crusaders"
 
 [project.scripts]
 crusaders-demo = "crusaders.cli:main"
+crusaders-experiment = "crusaders.experiments:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -115,3 +115,24 @@ The four policies use the same simulated roster and seed. The output includes
 a Markdown summary, a policy-level CSV for analysis, and a JSON report with per-case handover counts, cognitive
 load, and other scores. The seed controls simulation randomness. Elapsed
 wall-clock times vary between runs.
+
+## Run a paired Policy Lab experiment
+
+```bash
+python demos/smart_clinic/policy_lab.py --initial-fatigue 0.8 \
+  --expert-accuracy 0.75 --complexity-shift 0.10 --output-dir /tmp/clinic-lab
+```
+
+The lab compares fixed AI and doctor control, a per-step confidence threshold,
+and the adaptive clinic rules. All policies receive the same workload for
+each seed. Each replication adds independent uniform jitter in ±0.12 to
+step complexity, applies the requested shift, and clips to [0, 1]. Step
+risks and expert requirements come from the original roster. Each
+consultation begins at the specified fatigue level.
+
+Use `--seeds` to supply two or more distinct integers. The default uses 30.
+The CSV reports the mean and the paired difference from AI-only with a 95%
+percentile bootstrap interval across seeds. The JSON records conditions,
+seed-level scores, and an ordered per-case replay with controllers, fatigue
+and handover reasons. Intervals describe variation under the synthetic
+workload model. With few seeds they can be unstable.

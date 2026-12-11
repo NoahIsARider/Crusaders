@@ -167,8 +167,8 @@ def seci_loop(framework, tasks, rounds: int = 3) -> None:
 # 4. Policy comparison
 # --------------------------------------------------------------------------- #
 
-def comparison(tasks, seed: int = 7):
-    """Compare the clinic framework against simpler baselines."""
+def comparison_frameworks(initial_fatigue: float = 0.0):
+    """Build fresh policies against the same clinic operating constraints."""
     meta = clinic_cases.default_metaknowledge()
 
     def _baseline(name, policies):
@@ -177,11 +177,12 @@ def comparison(tasks, seed: int = 7):
             metaknowledge=meta,
             policies=policies,
             step_evaluator=clinic_framework.clinic_step_evaluator,
+            initial_fatigue=initial_fatigue,
         )
 
-    frameworks = {
+    return {
         "adaptive (this demo)": clinic_framework.SmartClinicFramework(
-            name="smart-clinic-adaptive", metaknowledge=meta
+            name="smart-clinic-adaptive", metaknowledge=meta, initial_fatigue=initial_fatigue
         ),
         "doctor-only": _baseline("doctor-only", [AlwaysExpert()]),
         "ai-only": _baseline("ai-only", [AlwaysAI()]),
@@ -199,6 +200,10 @@ def comparison(tasks, seed: int = 7):
         ),
     }
 
+
+def comparison(tasks, seed: int = 7):
+    """Compare the clinic framework against simpler baselines."""
+    frameworks = comparison_frameworks()
     print(f"\nComparison - one clinic morning under 4 frameworks (seed={seed})")
     print(_hr())
     header = f"{'framework':<26}{'quality':>8}{'eff':>7}{'safety':>8}{'fatigue':>9}{'accuracy':>10}{'autonomy':>9}{'time(s)':>9}"

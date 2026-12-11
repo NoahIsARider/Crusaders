@@ -326,3 +326,16 @@ how to contribute live in [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 Apache-2.0. Go build something that works better for the humans on the loop.
+
+### Run a factorial policy experiment
+
+```sh
+crusaders-experiment demos/experiments/factorial.json --out /tmp/crusaders-study
+```
+
+The CLI evaluates every combination of scenario, policy, seed, starting fatigue,
+expert accuracy and complexity shift. Each seed generates the same workload
+for competing policies. The output directory contains a SQLite checkpoint,
+a cell-level CSV and JSON reports with per-task scores and handover reasons.
+Rerun the command with the same configuration to resume. Use
+`--max-new-cells N` to process a bounded segment.

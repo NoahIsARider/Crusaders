@@ -1,0 +1,8 @@
+{
+  "scenarios": ["healthcare_triage", "code_review"],
+  "policies": ["fixed_ai", "fixed_expert", "adaptive"],
+  "seeds": [3, 11],
+  "fatigue": [0, 0.7],
+  "expert_accuracy": [0.9],
+  "complexity_shift": [0, 0.15]
+}

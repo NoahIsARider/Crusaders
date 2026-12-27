@@ -1,0 +1,320 @@
+Crusaders 插件化升级 · 交付要求
+0. 仓库与基线
+仓库
+角色
+https://github.com/NoahIsARider/Crusaders	唯一要改的仓库。基线 commit 78e9a6e（2026-12-11，merge PR #2）
+https://github.com/LandslideLab/SphinxGo	只读参考。要对接的控制面，Apache-2.0
+https://github.com/LandslideLab/yieldpoint	只读参考。共享政策格式的来源，MIT，npm yieldpoint@0.2.2
+不要 clone 后把这两个参考仓的源码复制进 Crusaders。不要修改这两个仓库。不要发布到 PyPI 或 npm。
+
+1. 目标
+把 Crusaders 从“有扩展点但没有插件系统”升级为可插拔脚手架，并落地两个官方插件。
+
+交付完成后应存在三样东西。
+
+核心的插件机制，crusaders.plugins 模块加 crusaders-plugins 命令，靠 importlib.metadata entry points 发现，核心依赖仍为 0。
+plugins/sphinx/（发行包名 crusaders-sphinx）。用 SphinxGo 的真实审批队列充当 Expert，把交接事件写进 Sphinx 的 SHA3-256 链加 Ed25519 签名的 capture chain，并从审批结果派生两个 mediator。
+plugins/yieldpoint/（发行包名 crusaders-yieldpoint）。一份两边共用的 handover policy JSON 格式、Python 侧的手写校验器、加载器、到 yieldpoint HandoverPolicy 的互转，以及与 yieldpoint 引擎的跨实现一致性 fixture。
+外加一个小的核心类型扩充，把 Landslide 内部已经共用的 5 级自治标尺引进 Crusaders，见 T1。
+
+2. 明确不做
+不改 Role 二元枚举，不改 HandoverDecision 与 PolicyDecision 的字段形状。
+不给核心加运行时依赖。pyproject.toml 的 dependencies 必须仍是 []，插件侧也只用标准库。
+不碰 SlimeMold、Sluice、saltglass、arena、Tiltmeter，下一轮再做。
+不碰 gui/ 与 formal/，不新增 scenario，不改三个内置 scenario 的行为。
+不做发布，不推远端，见第 8 节。
+3. 已核实的事实
+这些都是基线 78e9a6e 上的实测结果，可以直接依赖，不要重复摸索。
+
+事实
+证据
+基线测试 101 个全过	新建 venv，python -m pytest -q 输出 101 passed in 1.55s
+核心 0 运行时依赖	pyproject.toml 的 [project] dependencies = []
+现有入口脚本	crusaders-demo、crusaders-experiment，[project.scripts]
+包版本	pyproject.toml 0.2.0，src/crusaders/__init__.py 的 __version__ = "0.2.0"
+布局	src/crusaders/，含 core/types.py、framework.py、policies.py、adapters.py、metaknowledge.py、runner.py、observability.py、seci.py、experiments.py、cli.py、gui_server.py、mediators/、performance/、scenarios/
+测试	tests/ 下 12 个文件，95 个 def test，pytest 收 101 个用例
+核心接口，按签名照用，不要猜。
+
+class Expert(Protocol):          # adapters.py，runtime_checkable
+    def act(self, step: StepSpec, session: SessionState) -> AgentDecision: ...
+
+Observer = Callable[[HandoverEvent, StepContext], None]   # framework.py
+class HMCFramework:
+    def __init__(self, name="hmcf", metaknowledge=None, policies=None,
+                 handover_overhead=None, step_evaluator=None, *, initial_fatigue=0.0)
+    def decide_handover(self, step: StepContext, session: SessionState) -> HandoverDecision
+    def add_observer(self, observer: Observer) -> "HMCFramework"
+    def run(self, task, ai=None, expert=None, *, clock=None) -> TaskOutcome
+    def before_step(self, step: StepContext, session: SessionState) -> None
+    def after_step(self, outcome: StepOutcome, step: StepContext, session: SessionState) -> None
+AgentDecision(role, step_id, action, content=None, confidence=0.5,
+              quality_estimate=0.5, latency=0.0, metadata={})
+StepSpec(id, description, complexity=0.5, risk=0.0, requires_expert=False)
+StepContext(task, step, index, state={}, current_controller=Role.AI,
+            expert_load=0.0, ai_confidence=0.5)
+SessionState(step_index=0, current_controller=Role.AI, expert_active_seconds=0.0,
+             ai_active_seconds=0.0, overhead_seconds=0.0, consecutive_ai_steps=0,
+             consecutive_expert_steps=0, cognitive_load=0.0, fatigue=0.0,
+             expert_steps=0, ai_steps=0)          # policies.py，dataclass
+HandoverEvent(timestamp, direction, trigger, step_id, reason,
+              outcome=SUCCESS, context_snapshot={}, duration=0.0, event_id=...)
+Role 只有 AI / EXPERT。SessionState 目前没有自治级别字段。
+MediatorBase.compute(outcome: TaskOutcome) -> MetricResult，类属性 key / label / higher_is_better。MetricResult(key, value, label, higher_is_better, detail={}, series=[])。MediatorRegistry.add/get/items/keys 已有。
+PerformanceMetric 同构，MetricSet.add/items/keys。
+OrganizationalMetaknowledge.update_from(patch) 只接受 risk_responsibility、lessons、ai_boundary、expert_capability、handover_timing 五个键，每次调用 version 加 1。读取方法 max_ai_complexity(default=0.7)、expert_session_limit(default=6)、handover_overhead_budget(default=5.0)、responsibility_for(risk)。
+HandoverDecision(controller: Role, trigger=HandoverTrigger.POLICY, reason="")。框架只在 decision.controller 与当前控制器不同时才产生 HandoverEvent 并调用 observer。
+evaluate_tasks / evaluate_repeated 接收 ai= 与 expert= 实参，SimulationRunner(framework, mediators=None, metrics=None, seed=None)。
+实验 CLI 是 python -m crusaders.experiments <config.json> --out <dir>，产物 results.json / summary.csv / checkpoint.sqlite，配置因子见 demos/experiments/factorial.json。
+SphinxGo 的 REST 契约（docs/API.md 与 internal/models 实测）。
+
+项
+值
+许可与形态	Apache-2.0，单个 Go 二进制，SQLite，无鉴权
+默认端口	REST :8001（SPHINX_API_PORT），MCP :8100（SPHINX_MCP_PORT）
+健康	GET /api/health → {"service":"sphinx","status":"ok"}
+建审批	POST /api/requests，字段 agent_id、title、action_payload、description、session_id、framework、risk_level、priority、policy_id、requester、metadata，返回含 id / ref / status
+读审批	GET /api/requests/{id或ref}
+状态值	pending、approved、rejected、cancelled、auto_approved、auto_rejected
+风险级别	low、medium、high、critical，默认 medium
+策略	GET /api/policies，POST /api/policies，字段含 risk_levels、timeout_seconds、on_timeout（auto_approve / auto_reject / escalate）、auto_approve_below_risk
+审批动作	POST /api/requests/{id}/approve 接受 {reviewer_id, note?, decision_payload?, amend?}，reject / escalate / cancel / feedback 同构
+决策日志	GET /api/decisions?source=&agreement=&limit=&offset=，每条含 agent_decision、human_decision、delta、agreement、source、reviewer_id、note
+capture	POST /api/capture 体 {agent_id, session_id, events:[{event_type, event_name, input_payload, output_payload, metadata, status}]}，event_type 只能是 tool_call / llm_inference / state_change，status 是 ok / error，返回 {received, agent_id, session_id, first, last}
+capture 校验	GET /api/capture/verify?agent_id=&session_id= → {valid, checked, chains, errors}
+治理指标	GET /api/metrics?since_days=
+yieldpoint 的 schema（src/policy.ts、src/trigger.ts、src/signals.ts 实测）。
+
+自治级别 6 个，字符串值就是 operator、collaborator、consultant、approver、observer、machine-only，分数 0 到 5。这 5 个前五级与 SlimeMold 的 autonomy.py 完全一致。
+HandoverPolicy = {name?, initialLevel, rules}，TransferRule = {id?, from?: AutonomyLevel[] | 'any', when: TransferTrigger[], to: AutonomyLevel, priority?}。
+TransferTrigger 是判别联合，判别键是 type，取值 confidence / risk / cost（各自 below / above）、timeout（afterMs）、human-request、signal（name + below / above）、custom（test 是函数，无法序列化）。
+Signals = {confidence?, risk?, cost?, humanRequest?, elapsedMs?, ...}。validatePolicy 不拒绝未知的顶层字段，所以共享格式可以带 Crusaders 专属扩展键。
+导出 createHandoverEngine(policy, options)、simulateScenario、runSimulation、formatReport、normalizePolicy、validatePolicy。
+4. 技术约束
+核心 requires-python >=3.10，插件也用 >=3.10。
+只用 Python 标准库。不用 requests、httpx、jsonschema、PyYAML、pydantic。政策文件格式因此定为 JSON，不是 YAML。
+所有文档字符串与文档页用英文，沿用仓库现有风格（from __future__ import annotations、dataclass、ABC、带 __all__）。
+不改动任何现有公开符号的名字与行为。现有 101 个测试必须不改一行就通过。确实需要改测试的，说明理由，且不能是通过改断言迁就实现。
+网络调用只允许发生在运行时，绝不在 import 时。加载一个插件的 callable 必须无 IO、无环境变量读取失败。
+测试里的等待上限 0.3 秒，不许真实 sleep 超过这个数。本地 HTTP 一律绑 127.0.0.1，不要用 localhost，避免 Windows 上解析到 IPv6。
+代码注释与提交信息用英文，提交信息用祈使句。
+5. 输出结构
+Crusaders/
+├── pyproject.toml                       # 版本 0.3.0，新增 crusaders-plugins 脚本；dependencies 不变
+├── .gitignore                           # 新增，忽略 .venv/ __pycache__/ node_modules/ *.egg-info/
+├── REPORT.md                            # 交付证据，见第 8 节
+├── UPLOAD.md                            # 只写命令，不执行
+├── docs/
+│   ├── plugins.md                       # 新建
+│   ├── architecture.md                  # 更新 Package layout 与 Extending
+│   └── api.md                           # 更新
+├── src/crusaders/
+│   ├── plugins.py                       # 新建：插件契约与注册表
+│   ├── plugins_cli.py                   # 新建：crusaders-plugins 命令
+│   ├── core/types.py                    # 加 AutonomyLevel 与两个映射函数
+│   ├── policies.py                      # SessionState 加 autonomy_level 字段
+│   └── __init__.py                      # 新导出，__version__ 0.3.0
+├── tests/
+│   ├── test_autonomy.py                 # 新建
+│   └── test_plugins.py                  # 新建
+└── plugins/
+    ├── sphinx/
+    │   ├── pyproject.toml               # crusaders-sphinx 0.1.0
+    │   ├── README.md
+    │   ├── examples/run_with_sphinx.py
+    │   ├── src/crusaders_sphinx/
+    │   │   ├── __init__.py
+    │   │   ├── client.py                # SphinxClient，urllib
+    │   │   ├── expert.py                # SphinxExpert
+    │   │   ├── observer.py              # SphinxObserver
+    │   │   ├── mediators.py             # 两个 mediator
+    │   │   ├── plugin.py                # plugin_spec 入口
+    │   │   └── __main__.py              # crusaders-sphinx-check
+    │   └── tests/
+    │       ├── fake_sphinx.py           # 本地假服务
+    │       └── test_*.py
+    └── yieldpoint/
+        ├── pyproject.toml               # crusaders-yieldpoint 0.1.0
+        ├── README.md
+        ├── src/crusaders_yieldpoint/
+        │   ├── __init__.py
+        │   ├── schema/handover-policy.schema.json
+        │   ├── validate.py              # 手写校验器
+        │   ├── policy.py                # DeclarativeHandoverPolicy
+        │   ├── loader.py                # load_policy / PolicyBundle / apply_moderators
+        │   ├── translate.py             # to_yieldpoint / from_yieldpoint
+        │   └── rules.py                 # 纯函数 evaluate_rules，供一致性测试
+        ├── examples/triage-adaptive.json
+        ├── conformance/
+        │   ├── package.json             # devDependency yieldpoint 0.2.2
+        │   ├── gen.mjs
+        │   ├── policies/adaptive.json
+        │   └── traces/*.json            # 由 gen.mjs 写出
+        └── tests/
+            ├── test_policy.py
+            ├── test_validate.py
+            ├── test_translate.py
+            └── test_conformance.py
+6. 任务
+T1 自治级别进入核心类型
+src/crusaders/core/types.py 新增 AutonomyLevel(str, Enum)，六个成员，值为 operator、collaborator、consultant、approver、observer、machine-only，逐字对齐 yieldpoint。属性 score 返回 0 到 5。模块级函数两个。
+
+role_for_level(level) -> Role。operator、collaborator、consultant 映射 Role.EXPERT，approver、observer、machine-only 映射 Role.AI。
+level_for_role(role) -> AutonomyLevel。EXPERT 映射 COLLABORATOR，AI 映射 OBSERVER。
+常量 HUMAN_CONTROLLED_LEVELS 与 HUMAN_IN_THE_LOOP_LEVELS（后者含 approver、observer）。
+文档字符串写清取舍。控制器定义为“谁产生产出”，所以 approver 归 AI，人类签核在 Crusaders 里是独立的 expert 步骤。级别只能映射成角色，反向不是恒等，level_for_role 只用于推断。
+src/crusaders/policies.py 的 SessionState 增加 autonomy_level: Optional[AutonomyLevel] = None。
+
+验收：tests/test_autonomy.py 覆盖六个值与分数、两个映射表、非法值报错、SessionState().autonomy_level is None。现有 101 例不动仍全过。
+
+T2 插件契约与发现
+src/crusaders/plugins.py。
+
+CAPABILITIES = ("actor.ai", "actor.expert", "policy", "mediator", "metric", "observer", "seci", "scenario", "metaknowledge")。
+冻结 dataclass PluginInfo(name, version, description, capabilities: tuple[str, ...], entry_point)。
+冻结 dataclass PluginSpec(name, version, description="", provides: Mapping[str, Mapping[str, Callable[..., Any]]])，provides 是能力名到公开名到工厂（类即可）的两层映射。
+PluginError(plugin, entry_point, message) 冻结 dataclass。
+PluginRegistry，方法 add_plugin(spec)、has(capability, name)、get(capability, name)、create(capability, name, **kwargs)、names(capability)、plugins() -> list[PluginInfo]、属性 errors。未知能力名抛 ValueError。同能力同名的第二个插件记一条 PluginError 并保留先注册的那个，同名覆盖要显式传 override=True。
+load_plugins(entry_points=None, *, strict=False) -> PluginRegistry。entry_points 为 None 时用 importlib.metadata.entry_points(group="crusaders.plugins")。每个 entry point 必须加载出零参可调用对象并返回 PluginSpec。任何异常都收进 registry.errors 后继续，strict=True 时才抛。entry point 组名与上述契约写进模块文档字符串。
+entry point 约定为一把函数，插件自己 register 时不做 IO。
+src/crusaders/plugins_cli.py 提供 main(argv=None) -> int，pyproject.toml 增加 crusaders-plugins = "crusaders.plugins_cli:main"。行为，打印表格列 name / version / capabilities / status，--json 输出 {"plugins":[...], "errors":[...]}，--strict 时存在错误返回 1。没有插件时打印一行说明并返回 0。
+
+src/crusaders/__init__.py 导出 AutonomyLevel、CAPABILITIES、PluginError、PluginInfo、PluginRegistry、PluginSpec、load_plugins、role_for_level、level_for_role，并更新 __all__。
+
+验收：tests/test_plugins.py 用自造 entry point 对象测试。正常注册与 create、插件 import 抛 ImportError 时其他插件仍注册且 errors 有一条、重复能力名记录冲突、strict=True 抛出、CLI 空注册表输出、CLI --json 结构、未知能力名报错、核心 import crusaders 不触发任何 entry point 加载（可断言 load_plugins 未被调用）。
+
+T3 版本与打包
+核心 pyproject.toml 与 src/crusaders/__init__.py 升到 0.3.0。新增 .gitignore，忽略 .venv/、__pycache__/、node_modules/、*.egg-info/。两个插件各写自己的 pyproject.toml。
+
+crusaders-sphinx，dependencies = ["aicrusaders>=0.2,<0.4"]，entry point 组 crusaders.plugins 里 sphinx = "crusaders_sphinx.plugin:plugin_spec"，脚本 crusaders-sphinx-check = "crusaders_sphinx.__main__:main"。
+crusaders-yieldpoint，同依赖约束，entry point yieldpoint = "crusaders_yieldpoint.plugin:plugin_spec"。如果不想加 plugin.py，就在 __init__.py 暴露，但必须有一个零参可调用对象。
+打包用 setuptools，src 布局，参照核心的 [tool.setuptools.packages.find] where = ["src"]。
+
+T4 Sphinx 客户端
+crusaders_sphinx/client.py，只用 urllib.request 与 json。
+
+SphinxClient(base_url="http://127.0.0.1:8001", timeout=30.0, headers=None)，默认值也读环境变量 SPHINX_BASE_URL，构造时解析。
+方法 health()、create_request(**fields)、get_request(id_or_ref)、wait_for_decision(id_or_ref, timeout_s=300.0, poll_interval_s=1.0)、capture(agent_id, session_id, events)、verify_chain(agent_id, session_id)、metrics(since_days=None)、list_decisions(source=None, agreement=None, limit=None, offset=None)。
+异常 SphinxError(status, body, path) 与子类 SphinxUnavailable（连接被拒或超时）。连接失败不做重试，不吞异常。
+wait_for_decision 以 time.monotonic() 计时，状态进入 approved、rejected、auto_approved、auto_rejected、cancelled 即返回完整请求体，超时返回最后一次读到的请求体并在返回值上附 timed_out（用包装结果 dataclass，不要改动服务端字段）。
+返回的 dict 就是服务端 JSON，不重命名键。
+T5 SphinxExpert
+crusaders_sphinx/expert.py，class SphinxExpert 满足 Expert 协议。
+
+构造参数 client=None、base_url=None、agent_id="crusaders"、framework="crusaders"、session_id=None（默认 "crusaders-" + uuid4().hex[:8]）、wait_timeout_s=300.0、poll_interval_s=1.0、risk_bands=None（默认 ((0.25, "low"), (0.5, "medium"), (0.75, "high"))，其余为 critical）、time_scale=1.0、quality_when_approved=1.0、quality_when_rejected=0.0。公开方法 new_session() -> str 刷新会话号，属性 last_request_ref。
+
+act(step, session) 按此顺序做。
+
+title = f"{step.id}: {step.description}" 截到 200 字符。
+action_payload = {"step_id": step.id, "description": step.description, "complexity": round(step.complexity, 4), "risk": round(step.risk, 4), "session": {"step_index": session.step_index, "fatigue": round(session.fatigue, 4), "cognitive_load": round(session.cognitive_load, 4), "expert_steps": session.expert_steps}}。
+risk_level 按风险档位映射，priority = 1，framework = self.framework，metadata = {"step_id": step.id, "complexity": step.complexity, "risk": step.risk, "crusaders_session": self.session_id}。
+create_request，然后 wait_for_decision。latency 取实测墙钟秒数除以 time_scale，下限 0.0。
+结果映射如下，content 放 decision_payload，没有就用 action_payload。
+
+服务端结果
+action
+quality_estimate
+confidence
+额外 metadata
+approved / auto_approved	sphinx_approved	quality_when_approved	同上	amended 布尔，reviewer_id，sphinx_latency
+rejected / auto_rejected / cancelled	sphinx_rejected	quality_when_rejected	同上	同上
+等待超时	sphinx_timeout	0.0	0.0	sphinx_status: "timeout"
+所有分支的 metadata 都带 sphinx_request_id、sphinx_ref、sphinx_status。amended 判定，服务端 decision_payload 存在且与 action_payload 不等就是 True。role 恒为 Role.EXPERT，step_id 等于 step.id。
+
+不要试图猜人类的质量打分，二值就是二值，文档字符串里说明这是审批门的结果而不是专家能力估计。
+
+T6 SphinxObserver 与两个 mediator
+crusaders_sphinx/observer.py，class SphinxObserver，既可被 add_observer 接受，也可直接调用。
+
+构造 client=None、base_url=None、agent_id="crusaders"、session_id=None、flush_size=50。
+__call__(event, context) 把 HandoverEvent 追加进缓冲，满 flush_size 自动 flush()。事件元数据固定为 event_type="state_change"，event_name="handover"，input_payload={"direction": event.direction.value, "trigger": event.trigger.value, "step_id": event.step_id}，output_payload={"reason": event.reason, "outcome": event.outcome.value}，metadata={"framework": context.task.id, "duration": event.duration, "task_id": context.task.id}，status="ok"。
+record_outcome(outcome: TaskOutcome) 为每个步骤追加一条 event_type="tool_call"，event_name="step_decision" 的记录，input_payload 放步骤的 id / complexity / risk，output_payload 放 controller、action、confidence、quality_estimate、latency、passed。用户在 after_step 里调用，写进文档。
+flush() 调 capture，发送条数与服务端 received 不一致时抛 SphinxError。verify() 调 verify_chain 返回 dict。属性 sent、buffered、last_sequence。
+crusaders_sphinx/mediators.py，两个 MediatorBase 子类，从 TaskOutcome.step_outcomes[i].decision.metadata 读 sphinx_request_id，没有该键的步骤不计入。
+
+HumanReviewLatencyMediator，key="human_review_latency"，higher_is_better=False，value 是带 Sphinx 记录的专家步骤的 sphinx_latency 中位数，series 是原始序列，detail 含 n_reviews、p50、p95、max。
+ReviewerAgreementMediator，key="reviewer_agreement"，higher_is_better=True，value 是未修改并通过的比例，即 amended=False 且状态是 approved 或 auto_approved 的占比，series 每步 0 或 1，detail 含 agreed、amended、rejected、n。
+plugin.py 的 plugin_spec() 返回 PluginSpec，provides 填 actor.expert/sphinx、observer/sphinx、mediator/human_review_latency、mediator/reviewer_agreement。
+
+__main__.py 的 main(argv=None) 提供 check --base-url URL，调 health() 打印 JSON，健康返回 0，连接失败打印错误返回 1。
+
+T7 Sphinx 侧的离线测试
+plugins/sphinx/tests/fake_sphinx.py 用 http.server.ThreadingHTTPServer(("127.0.0.1", 0)) 起线程内的假服务，暴露 base_url 属性。它必须实现这些路径，按 docs/API.md 的字段名与状态值，不要自创字段。
+
+GET /api/health
+POST /api/requests 记录请求，按预先排好的脚本队列返回状态。脚本动作含 approve、amend、reject、hold（一直 pending），amend 时 decision_payload 与提交的不同。
+GET /api/requests/{id}
+POST /api/capture 返回 {received, agent_id, session_id, first, last}，GET /api/capture/verify 返回 {valid: true, checked: n, chains: 1, errors: []}
+测试至少覆盖，审批通过得到 sphinx_approved 与 quality_estimate == 1.0 且 metadata 带 request id，拒绝得到 sphinx_rejected 与 0.0，超时得到 sphinx_timeout，四个风险档位映射，amended 判定，wait_for_decision 在 auto_approved 时立即返回，SphinxUnavailable 在未起服务时抛出，SphinxObserver 缓冲与 flush 自动触发，verify() 返回值，两个 mediator 在真实 SimulationRunner 跑 healthcare_triage 后出现且数值符合预期，crusaders-sphinx-check 子进程形式的 python -m crusaders_sphinx check 成功退出。
+
+T8 共享 handover policy 格式
+crusaders_yieldpoint/schema/handover-policy.schema.json，JSON Schema draft 2020-12，additionalProperties 在 rule 与顶层都开（yieldpoint 不拒绝未知顶层键）。形状与 yieldpoint 的 HandoverPolicy 完全一致，另加一个可选 moderators 对象。
+
+{
+  "name": "triage-adaptive",
+  "initialLevel": "consultant",
+  "rules": [
+    {"id": "risk-gate", "from": "any", "when": [{"type": "risk", "above": 0.6}],
+     "to": "operator", "priority": 10},
+    {"id": "confidence-drop", "from": ["approver", "observer", "machine-only"],
+     "when": [{"type": "confidence", "below": 0.4}], "to": "consultant"}
+  ],
+  "moderators": {
+    "ai_boundary_max_complexity": 0.8,
+    "fatigue_ceiling": 0.75,
+    "expert_session_limit": 6,
+    "handover_overhead_budget": 3.0
+  }
+}
+约束。initialLevel 与 to、from 里的每个值必须是六个自治级别之一。when 非空数组。type 只能是 confidence、risk、cost、timeout、human-request、signal，custom 明确不允许并要报清晰错误。id 在单个文件内唯一。priority 默认 0。from 默认 "any"。
+
+crusaders_yieldpoint/validate.py 手写校验，不引入 jsonschema。validate_policy(data) -> list[str]，每条错误带路径，形如 rules[1].when[0].type。PolicySchemaError 携带全部错误。模块常量 ALLOWED_LEVELS 与 ALLOWED_TRIGGERS 是唯一事实来源，schema 文件不能和它们漂移，用测试锁住，见验收 A8。
+
+T9 DeclarativeHandoverPolicy 与加载器
+crusaders_yieldpoint/rules.py 提供纯函数 evaluate_rules(policy_dict, current_level, signals, elapsed_ms) -> Match | None，Match 含 rule_id、to、priority、rank。排序规则是 priority 降序，同优先级按声明顺序。when 内全部触发条件同时满足才算命中。触发判定与 yieldpoint 一致，below 是严格小于，above 是严格大于，timeout 是 elapsed_ms >= afterMs，human-request 是 signals["humanRequest"] is True，signal 按 name 取数值。缺信号按不满足处理，不要按 0 处理。
+
+crusaders_yieldpoint/policy.py 的 DeclarativeHandoverPolicy(HandoverPolicy)。
+
+构造接受解析后的 dict，或 name、initial_level、rules。name 取文件的 name。
+decide(step: StepContext, session: SessionState) -> PolicyDecision。步骤带 requires_expert 时直接返回 PolicyDecision(True, Role.EXPERT, reason="step requires expert")，与 RiskGatePolicy 一致。否则先定当前级别，取 session.autonomy_level，为 None 时用 level_for_role(session.current_controller)。信号取 {"confidence": step.ai_confidence, "risk": step.step.risk, "cost": session.fatigue, "humanRequest": bool(step.state.get("human_request", False))}，再把 step.state.get("signals", {}) 里的数值键合并覆盖。elapsed_ms = (session.ai_active_seconds + session.expert_active_seconds + session.overhead_seconds) * 1000.0。命中规则时写回 session.autonomy_level = match.to，返回 PolicyDecision(True, role_for_level(match.to), HandoverTrigger.POLICY, reason=f"rule {match.rule_id}: ...")。没命中返回 PolicyDecision(False, None, reason="no rule matched")。
+文档字符串写明三点。Crusaders 时间是模拟时间，timeout 触发按模拟秒算。cost 用疲劳度作人类介入成本的代理。同级但不同角色时框架可能不发事件，级别变化记在 reason 里。
+crusaders_yieldpoint/loader.py。
+
+PolicyBundle(policy, moderators)，load_policy(path) -> PolicyBundle，loads(text) -> PolicyBundle。
+apply_moderators(metaknowledge, moderators) -> OrganizationalMetaknowledge，只通过 OrganizationalMetaknowledge.update_from 写入，键映射固定。ai_boundary_max_complexity 写进 ai_boundary["max_complexity"]，fatigue_ceiling 写进 handover_timing["fatigue_ceiling"]，expert_session_limit 写进 expert_capability["max_steps_per_session"]，handover_overhead_budget 写进 handover_timing["handover_overhead_budget"]。空 moderators 不调用 update_from，version 不变。
+crusaders_yieldpoint/translate.py。
+
+to_yieldpoint(policy_or_dict) -> dict，输出 camelCase 的 HandoverPolicy，去掉 moderators，缺失的 from 补 "any"，id 缺失补 rule-<index>，写回 priority。
+from_yieldpoint(data) -> DeclarativeHandoverPolicy，遇到 custom 抛 PolicySchemaError。
+T10 跨实现一致性 fixture
+plugins/yieldpoint/conformance/，package.json 把 yieldpoint 钉在 0.2.2，gen.mjs 用 Node 导入 yieldpoint 的 createHandoverEngine，把 policies/adaptive.json 与 traces/ 里每个 trace 的 {signals, elapsedMs} 依次喂进引擎，每条断言记录引擎给出的当前级别，写回 traces/*.json 的 expect，文件顶层写 "generated_with": "yieldpoint 0.2.2"。至少两组轨迹，覆盖 confidence 低于阈值、risk 高于阈值、timeout 到达、human-request 四种触发，总转移不少于 8 次。
+
+plugins/yieldpoint/tests/test_conformance.py 读这些 fixture，用 evaluate_rules 重放，逐条比对 expect，每个文件还要断言 generated_with 字段存在。
+
+明确要求，expect 必须由 gen.mjs 真实运行产生，不许手算填。Node 或 npm 装不上时，在 REPORT 里写明卡点，删除 test_conformance.py 与 fixture，不要留假 provenance。
+
+T11 文档与版本
+新建 docs/plugins.md，内容为插件机制、entry point 契约、20 行以内的写插件示例、装 crusaders-sphinx 并接真实 SphinxGo 的步骤（go run ./cmd/sphinx 与 SPHINX_BASE_URL）、用 handover-policy.json 的步骤。更新 docs/architecture.md 的 Package layout 与 Extending，更新 docs/api.md 增加 AutonomyLevel、role_for_level、level_for_role、SessionState.autonomy_level、PluginRegistry、load_plugins、DeclarativeHandoverPolicy、load_policy、apply_moderators。README 加一个 Plugin 小节，三个仓库地址各给一行。两个插件各写 README.md。全英文。
+
+7 验收
+每条都要本地可跑，输出贴进 REPORT。
+
+#
+命令
+期望
+A1	新建 venv 后 python -m pip install -e . && python -m pytest -q	>= 101 passed，0 failed，贴完整末行
+A2	在 78e9a6e 上跑 python -m crusaders.experiments demos/experiments/factorial.json --out /tmp/base，改完再跑一次到 /tmp/after，cmp /tmp/base/results.json /tmp/after/results.json	无差异，退出 0。这是回归锚点，说明现有实验完全不变
+A3	pip install -e plugins/sphinx -e plugins/yieldpoint && crusaders-plugins	列出 sphinx 与 yieldpoint，含 capabilities 与 status ok，退出 0
+A4	crusaders-plugins --json | python -m json.tool	合法 JSON，含 plugins 与 errors 两个键
+A5	python -m pytest plugins/sphinx -q	全过，且不连 127.0.0.1 之外的任何地址（代码里 grep 一下测试文件确认没有硬编码外网 URL）
+A6	如果本机有 Go，在 SphinxGo 里 go run ./cmd/sphinx 后 crusaders-sphinx-check --base-url http://127.0.0.1:8001，再跑 examples/run_with_sphinx.py	打印 {"service":"sphinx","status":"ok"} 与一份 markdown 报告。没有 Go 就写“未执行”，不算失败
+A7	python -m pytest plugins/yieldpoint -q	全过，含 test_conformance.py
+A8	python -c 读 schema 文件与 crusaders_yieldpoint.validate 常量比对	六个级别与六种 trigger type 与代码常量完全一致
+A9	只装核心的 venv 里 python -c "import crusaders" 与 crusaders-plugins	成功退出 0，crusaders-plugins 输出无插件。核心 import 不加载任何插件代码
+A10	python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies'])"	输出 []
+再自查一遍，改过之后用换角度的方式复查一次，不要同一套检查连跑两遍就算数。
+
+8 交付与提交
+分支 feat/plugin-upgrade。3 到 5 个提交，每个是一个完整的层（核心插件机制、sphinx 插件、yieldpoint 桥与一致性、文档），不要按文件拆十几个小提交，也不要一个超大提交。
+不要 push，不要开 PR，不要打 tag，不要发布到 PyPI 或 npm。 把 git push -u origin feat/plugin-upgrade 与 gh pr create 的完整命令写进 UPLOAD.md，不要执行。等 Noah 发话。
+REPORT.md 放仓库根目录。内容包括 A1 到 A10 每条的命令与真实输出、改动文件清单与增减行数、pyproject.toml 的 diff、新增测试数、未做项与原因（含 A6 如果跳过）、以及任何与这份要求不一致的决定和理由。没跑过的项写“未执行”，不要写“应该没问题”。

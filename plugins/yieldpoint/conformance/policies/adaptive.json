@@ -1,0 +1,44 @@
+{
+  "name": "conformance-adaptive",
+  "initialLevel": "consultant",
+  "rules": [
+    {
+      "id": "risk-gate",
+      "from": "any",
+      "when": [{ "type": "risk", "above": 0.6 }],
+      "to": "operator",
+      "priority": 10
+    },
+    {
+      "id": "human-request",
+      "from": "any",
+      "when": [{ "type": "human-request" }],
+      "to": "collaborator",
+      "priority": 5
+    },
+    {
+      "id": "confidence-drop",
+      "from": ["approver", "observer", "machine-only"],
+      "when": [{ "type": "confidence", "below": 0.4 }],
+      "to": "consultant"
+    },
+    {
+      "id": "confidence-high",
+      "from": ["approver", "observer"],
+      "when": [{ "type": "confidence", "above": 0.95 }],
+      "to": "machine-only"
+    },
+    {
+      "id": "risk-cleared",
+      "from": ["operator", "collaborator"],
+      "when": [{ "type": "risk", "below": 0.1 }],
+      "to": "observer"
+    },
+    {
+      "id": "timeout-escalate",
+      "from": ["machine-only"],
+      "when": [{ "type": "timeout", "afterMs": 1500 }],
+      "to": "approver"
+    }
+  ]
+}

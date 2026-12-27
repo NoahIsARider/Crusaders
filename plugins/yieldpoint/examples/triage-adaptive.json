@@ -1,0 +1,31 @@
+{
+  "name": "triage-adaptive",
+  "initialLevel": "consultant",
+  "rules": [
+    {
+      "id": "risk-gate",
+      "from": "any",
+      "when": [{ "type": "risk", "above": 0.6 }],
+      "to": "operator",
+      "priority": 10
+    },
+    {
+      "id": "confidence-drop",
+      "from": ["approver", "observer", "machine-only"],
+      "when": [{ "type": "confidence", "below": 0.4 }],
+      "to": "consultant"
+    },
+    {
+      "id": "cost-ceiling",
+      "from": ["operator", "collaborator", "consultant"],
+      "when": [{ "type": "cost", "above": 0.75 }],
+      "to": "observer"
+    }
+  ],
+  "moderators": {
+    "ai_boundary_max_complexity": 0.8,
+    "fatigue_ceiling": 0.75,
+    "expert_session_limit": 6,
+    "handover_overhead_budget": 3.0
+  }
+}

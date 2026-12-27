@@ -8,7 +8,7 @@ and reporting.
 
 ```
 src/crusaders/
-  core/types.py        Task, Step, roles, handover events, outcomes, snapshots
+  core/types.py        Task, Step, roles, autonomy levels, handover events, outcomes
   framework.py         HMCFramework base + HandoverDecision
   policies.py          HandoverPolicy + built-in policies + SessionState
   metaknowledge.py     OrganizationalMetaknowledge, RiskResponsibility
@@ -18,7 +18,12 @@ src/crusaders/
   observability.py     TraceRecorder, EvaluationReport, exporters
   seci.py              SECIEngine, KnowledgeUpdate, Lesson
   adapters.py          AIModel / Expert protocols + rule-based + LLM adapters
+  plugins.py           plugin contract, registry, entry-point discovery
+  plugins_cli.py       crusaders-plugins command
   scenarios/           three runnable case studies
+plugins/
+  sphinx/              crusaders-sphinx: SphinxGo approvals + capture chain
+  yieldpoint/          crusaders-yieldpoint: shared declarative policies
 ```
 
 ## Data flow of a run
@@ -92,5 +97,12 @@ human operator.
 - **New feedback rule** — subclass `SECIEngine` and override the stages, or add
   your own combine rules.
 - **Real actors** — implement `AIModel` / `Expert`, or use `OpenAIAdapter`.
+- **Distributed extension** — package any of the above as a plugin: register a
+  `PluginSpec` in the `crusaders.plugins` entry-point group. See
+  [plugins](plugins.md) for the contract and the two official plugins.
+
+Plugins are discovered lazily. `import crusaders` loads no plugin code;
+`load_plugins()` (or `crusaders-plugins`) reads entry points at runtime, so the
+core keeps zero runtime dependencies.
 
 See the [tutorial](tutorial.md) for worked examples of each.

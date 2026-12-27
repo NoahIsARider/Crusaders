@@ -258,6 +258,23 @@ report = SimulationRunner(framework).evaluate_tasks(tasks, ai=ai)
 Or implement `AIModel` / `Expert` yourself — a single method, `act(step, session)`,
 so wiring in your internal model or a live operator UI takes minutes.
 
+## Plugins
+
+The core stays dependency-free; optional integrations ship as plugin
+distributions discovered through the `crusaders.plugins` entry-point group.
+
+```bash
+crusaders-plugins            # name / version / capabilities / status
+pip install -e plugins/sphinx -e plugins/yieldpoint
+```
+
+- [NoahIsARider/Crusaders](https://github.com/NoahIsARider/Crusaders) — this core framework.
+- [LandslideLab/SphinxGo](https://github.com/LandslideLab/SphinxGo) — approval queue and signed capture chain behind `crusaders-sphinx`.
+- [LandslideLab/yieldpoint](https://github.com/LandslideLab/yieldpoint) — declarative handover policies shared by `crusaders-yieldpoint`.
+
+See [docs/plugins.md](docs/plugins.md) for the entry-point contract and a
+plug-in walkthrough.
+
 ## Why the metrics look the way they do
 
 Every framework run produces an `EvaluationReport` with two metric families:

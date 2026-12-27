@@ -32,6 +32,100 @@ class Role(str, Enum):
         return Role.EXPERT if self is Role.AI else Role.AI
 
 
+class AutonomyLevel(str, Enum):
+    """Shared five-level autonomy scale used across the Landslide stack.
+
+    The string values match ``yieldpoint`` verbatim (and the first five levels
+    match SlimeMold's ``autonomy.py``), so a level can travel between the
+    Crusaders core, a declarative handover policy and a yieldpoint engine
+    without translation tables.
+
+    ``score`` is the ordinal position on the scale, 0 (most human control) to
+    5 (no human involvement). Note that the level is not a role: an
+    *approver* still lets the AI produce the output, so it maps to ``Role.AI``
+    in Crusaders. Human sign-off is modelled as a separate expert step.
+    """
+
+    OPERATOR = "operator"
+    COLLABORATOR = "collaborator"
+    CONSULTANT = "consultant"
+    APPROVER = "approver"
+    OBSERVER = "observer"
+    MACHINE_ONLY = "machine-only"
+
+    @property
+    def score(self) -> int:
+        """Ordinal position on the scale, 0..5."""
+        return _AUTONOMY_ORDER.index(self)
+
+
+_AUTONOMY_ORDER: tuple[AutonomyLevel, ...] = (
+    AutonomyLevel.OPERATOR,
+    AutonomyLevel.COLLABORATOR,
+    AutonomyLevel.CONSULTANT,
+    AutonomyLevel.APPROVER,
+    AutonomyLevel.OBSERVER,
+    AutonomyLevel.MACHINE_ONLY,
+)
+
+#: Levels where the human produces the output themselves.
+HUMAN_CONTROLLED_LEVELS: frozenset[AutonomyLevel] = frozenset(
+    {AutonomyLevel.OPERATOR, AutonomyLevel.COLLABORATOR, AutonomyLevel.CONSULTANT}
+)
+
+#: Levels where the human supervises rather than produces.
+HUMAN_IN_THE_LOOP_LEVELS: frozenset[AutonomyLevel] = frozenset(
+    {AutonomyLevel.APPROVER, AutonomyLevel.OBSERVER}
+)
+
+_LEVEL_TO_ROLE: dict[AutonomyLevel, "Role"] = {
+    AutonomyLevel.OPERATOR: Role.EXPERT,
+    AutonomyLevel.COLLABORATOR: Role.EXPERT,
+    AutonomyLevel.CONSULTANT: Role.EXPERT,
+    AutonomyLevel.APPROVER: Role.AI,
+    AutonomyLevel.OBSERVER: Role.AI,
+    AutonomyLevel.MACHINE_ONLY: Role.AI,
+}
+
+_ROLE_TO_LEVEL: dict["Role", AutonomyLevel] = {
+    Role.EXPERT: AutonomyLevel.COLLABORATOR,
+    Role.AI: AutonomyLevel.OBSERVER,
+}
+
+
+def _coerce_level(level: AutonomyLevel | str) -> AutonomyLevel:
+    if isinstance(level, AutonomyLevel):
+        return level
+    try:
+        return AutonomyLevel(level)
+    except ValueError as exc:
+        raise ValueError(f"unknown autonomy level: {level!r}") from exc
+
+
+def role_for_level(level: AutonomyLevel | str) -> Role:
+    """Map an autonomy level to the role that produces the output.
+
+    Mapping is intentionally not invertible: ``operator``, ``collaborator``
+    and ``consultant`` all mean the human produces the work, while
+    ``approver``, ``observer`` and ``machine-only`` mean the AI does and the
+    human only signs off or watches. ``level_for_role`` is therefore an
+    inference, not an inverse.
+    """
+    return _LEVEL_TO_ROLE[_coerce_level(level)]
+
+
+def level_for_role(role: Role) -> AutonomyLevel:
+    """Infer a representative level from the controlling role.
+
+    ``Role.EXPERT`` becomes ``collaborator`` and ``Role.AI`` becomes
+    ``observer``. Use this only when no explicit level is recorded; a session
+    that carries ``autonomy_level`` should prefer it.
+    """
+    if not isinstance(role, Role):
+        raise ValueError(f"unknown role: {role!r}")
+    return _ROLE_TO_LEVEL[role]
+
+
 class HandoverDirection(str, Enum):
     """Direction of a power handover event."""
 

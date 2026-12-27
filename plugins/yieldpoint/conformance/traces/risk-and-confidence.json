@@ -1,0 +1,71 @@
+{
+  "name": "risk-and-confidence",
+  "policy": "policies/adaptive.json",
+  "steps": [
+    {
+      "signals": {
+        "confidence": 0.9,
+        "risk": 0.8
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.9,
+        "risk": 0.05
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.2,
+        "risk": 0.05
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.2,
+        "risk": 0.05
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.9,
+        "risk": 0.8
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.9,
+        "risk": 0.05
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.99,
+        "risk": 0.05
+      }
+    },
+    {
+      "signals": {
+        "confidence": 0.2,
+        "risk": 0.05
+      }
+    },
+    {
+      "signals": {
+        "humanRequest": true
+      }
+    }
+  ],
+  "generated_with": "yieldpoint 0.2.2",
+  "expect": [
+    "operator",
+    "observer",
+    "consultant",
+    "consultant",
+    "operator",
+    "observer",
+    "machine-only",
+    "consultant",
+    "collaborator"
+  ]
+}

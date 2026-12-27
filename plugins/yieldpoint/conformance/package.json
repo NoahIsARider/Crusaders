@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "yieldpoint": "0.2.2"
+  }
+}

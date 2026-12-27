@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/NoahIsARider/Crusaders/schemas/handover-policy.schema.json",
+  "title": "Shared handover policy",
+  "description": "Declarative handover policy shared by Crusaders and yieldpoint. Additional properties are allowed at the top level and inside rules, matching yieldpoint's validatePolicy.",
+  "type": "object",
+  "required": ["initialLevel", "rules"],
+  "additionalProperties": true,
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "initialLevel": {
+      "$ref": "#/$defs/level"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "moderators": {
+      "$ref": "#/$defs/moderators"
+    }
+  },
+  "$defs": {
+    "level": {
+      "type": "string",
+      "enum": [
+        "operator",
+        "collaborator",
+        "consultant",
+        "approver",
+        "observer",
+        "machine-only"
+      ]
+    },
+    "triggerType": {
+      "type": "string",
+      "enum": [
+        "confidence",
+        "risk",
+        "cost",
+        "timeout",
+        "human-request",
+        "signal"
+      ]
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/triggerType"
+        },
+        "below": {
+          "type": "number"
+        },
+        "above": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "afterMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["when", "to"],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "from": {
+          "oneOf": [
+            {
+              "const": "any"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/level"
+              }
+            }
+          ]
+        },
+        "when": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/trigger"
+          }
+        },
+        "to": {
+          "$ref": "#/$defs/level"
+        },
+        "priority": {
+          "type": "number"
+        }
+      }
+    },
+    "moderators": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "ai_boundary_max_complexity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fatigue_ceiling": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "expert_session_limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "handover_overhead_budget": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

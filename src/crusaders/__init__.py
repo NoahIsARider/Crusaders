@@ -18,7 +18,10 @@ from __future__ import annotations
 
 from .adapters import AIModel, Expert, OpenAIAdapter, RuleBasedAI, SimulatedExpert
 from .core.types import (
+    HUMAN_CONTROLLED_LEVELS,
+    HUMAN_IN_THE_LOOP_LEVELS,
     AgentDecision,
+    AutonomyLevel,
     HandoverDirection,
     HandoverEvent,
     HandoverOutcome,
@@ -31,6 +34,8 @@ from .core.types import (
     StepSpec,
     TaskOutcome,
     TaskSpec,
+    level_for_role,
+    role_for_level,
 )
 from .framework import HMCFramework, HandoverDecision
 from .mediators import (
@@ -62,16 +67,26 @@ from .policies import (
     RiskGatePolicy,
     SessionState,
 )
+from .plugins import (
+    CAPABILITIES,
+    PluginError,
+    PluginInfo,
+    PluginRegistry,
+    PluginSpec,
+    load_plugins,
+)
 from .runner import SimulationRunner
 from .seci import KnowledgeUpdate, Lesson, SECIEngine
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "AIModel",
     "AgentDecision",
     "AlwaysAI",
     "AlwaysExpert",
+    "AutonomyLevel",
+    "CAPABILITIES",
     "CognitiveLoadMediator",
     "CompositePolicy",
     "ConfidencePolicy",
@@ -81,6 +96,8 @@ __all__ = [
     "Expert",
     "FatigueMediator",
     "HMCFramework",
+    "HUMAN_CONTROLLED_LEVELS",
+    "HUMAN_IN_THE_LOOP_LEVELS",
     "HandoverAccuracyMediator",
     "HandoverDecision",
     "HandoverDirection",
@@ -99,6 +116,10 @@ __all__ = [
     "OpenAIAdapter",
     "OrganizationalMetaknowledge",
     "PerformanceMetric",
+    "PluginError",
+    "PluginInfo",
+    "PluginRegistry",
+    "PluginSpec",
     "PolicyDecision",
     "QualityMetric",
     "RiskGatePolicy",
@@ -117,6 +138,9 @@ __all__ = [
     "TaskOutcome",
     "TaskSpec",
     "TraceRecorder",
+    "level_for_role",
+    "load_plugins",
+    "role_for_level",
     "__version__",
 ]
 

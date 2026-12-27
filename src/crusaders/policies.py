@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional
 
-from .core.types import HandoverTrigger, Role, StepContext
+from .core.types import AutonomyLevel, HandoverTrigger, Role, StepContext
 from .metaknowledge import OrganizationalMetaknowledge
 
 
@@ -47,6 +47,9 @@ class SessionState:
     fatigue: float = 0.0            # 0..1
     expert_steps: int = 0
     ai_steps: int = 0
+
+    # optional shared autonomy level; ``None`` means "infer from the role"
+    autonomy_level: Optional[AutonomyLevel] = None
 
 
 class HandoverPolicy(ABC):

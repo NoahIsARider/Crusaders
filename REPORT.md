@@ -254,20 +254,45 @@ Existing 101 tests were not modified; the core suite reports 139 passed.
    1.25.6 was downloaded to `/tmp` for A6. The reference repository was not
    modified in place beyond that local build environment.
 
-## 6. Commits
+## 6. Packaging cross-check
 
-The branch contains four layered commits:
+Editable installs can hide packaging mistakes, so the plugins were also built as
+wheels and installed into a fresh venv:
+
+```
+$ python -m pip wheel . plugins/sphinx plugins/yieldpoint -w /tmp/wheels --no-deps
+$ unzip -l /tmp/wheels/crusaders_yieldpoint-0.1.0-py3-none-any.whl | grep schema
+     2947  crusaders_yieldpoint/schema/handover-policy.schema.json
+$ python -m pip install --no-deps /tmp/wheels/aicrusaders-0.3.0-py3-none-any.whl \
+    /tmp/wheels/crusaders_sphinx-0.1.0-py3-none-any.whl \
+    /tmp/wheels/crusaders_yieldpoint-0.1.0-py3-none-any.whl
+$ crusaders-plugins
+NAME        VERSION  CAPABILITIES                      STATUS
+----------  -------  --------------------------------  ------
+yieldpoint  0.1.0    policy                            ok
+sphinx      0.1.0    actor.expert, mediator, observer  ok
+$ python -m pytest plugins/sphinx plugins/yieldpoint -q
+74 passed in 1.07s
+```
+
+This confirms entry points and the schema package-data survive real wheel
+installations, not just editable mode.
+
+## 7. Commits
+
+The branch contains four layered commits, followed by one evidence commit:
 
 1. core plugin mechanism (autonomy types, registry, CLI, version, tests)
 2. `crusaders-sphinx`
 3. `crusaders-yieldpoint` and conformance
 4. documentation, README, report and upload instructions
+5. packaging cross-check results (this section)
 
 Commits are authored with the repository's existing identity,
 `Noah Chou <1966322816@qq.com>`. They are **not GPG-signed**: this machine has no
 private key for that account, and a signature cannot be produced without it.
 
-## 7. Not done
+## 8. Not done
 
 - `git push`, pull request, tags, PyPI/npm publishing: not executed. Section 8
   of the brief forbids them without Noah's go-ahead, and no GitHub credentials
